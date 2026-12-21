@@ -11,6 +11,16 @@ publish = false
 name = "tinyasr_server"
 path = "src/lib.rs"
 
+[dependencies]
+flate2 = "1"
+hound = "3"
+thiserror = "2"
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "27a9038d667b49350b529dfcadb45c210f98be75" }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[dev-dependencies]
+tempfile = "3"
+
 [lints.clippy]
 too_many_lines = "warn"
 excessive_nesting = "warn"
