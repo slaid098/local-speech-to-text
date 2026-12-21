@@ -7,6 +7,11 @@ use hound::{SampleFormat, WavReader, WavSpec};
 /// Sample rate expected by TinyASR.
 pub const TARGET_SAMPLE_RATE: u32 = 16_000;
 
+const MIN_SAMPLE_RATE: u32 = 8_000;
+const MAX_SAMPLE_RATE: u32 = 192_000;
+const MAX_DURATION_SECS: u64 = 600;
+const MAX_OUTPUT_SAMPLES: usize = TARGET_SAMPLE_RATE as usize * MAX_DURATION_SECS as usize;
+
 /// Errors returned while decoding WAV input.
 #[derive(Debug, thiserror::Error)]
 pub enum AudioError {
@@ -22,12 +27,13 @@ pub fn decode_wav(bytes: &[u8]) -> Result<Vec<f32>, AudioError> {
         .map_err(|error| AudioError::Decode(error.to_string()))?;
     let spec = reader.spec();
     validate_spec(&spec)?;
+    validate_duration(&spec, reader.duration())?;
     let samples = read_samples(&mut reader, &spec)?;
     let mono = downmix(&samples, spec.channels);
     if mono.is_empty() {
         return Ok(Vec::new());
     }
-    let resampled = resample_linear(&mono, spec.sample_rate);
+    let resampled = resample_linear(&mono, spec.sample_rate)?;
     Ok(resampled
         .into_iter()
         .map(|sample| sample.clamp(-1.0, 1.0))
@@ -41,10 +47,11 @@ fn validate_spec(spec: &WavSpec) -> Result<(), AudioError> {
             spec.channels
         )));
     }
-    if spec.sample_rate == 0 {
-        return Err(AudioError::UnsupportedFormat(
-            "sample rate is zero".to_string(),
-        ));
+    if !(MIN_SAMPLE_RATE..=MAX_SAMPLE_RATE).contains(&spec.sample_rate) {
+        return Err(AudioError::UnsupportedFormat(format!(
+            "sample rate {} Hz (expected {MIN_SAMPLE_RATE}-{MAX_SAMPLE_RATE} Hz)",
+            spec.sample_rate
+        )));
     }
     match (spec.sample_format, spec.bits_per_sample) {
         (SampleFormat::Int, 16) | (SampleFormat::Float, 32) => Ok(()),
@@ -52,6 +59,22 @@ fn validate_spec(spec: &WavSpec) -> Result<(), AudioError> {
             "{format:?} {bits}-bit (expected PCM 16-bit or float 32-bit)"
         ))),
     }
+}
+
+fn validate_duration(spec: &WavSpec, frames: u32) -> Result<(), AudioError> {
+    let max_frames = u64::from(spec.sample_rate)
+        .checked_mul(MAX_DURATION_SECS)
+        .ok_or_else(too_long)?;
+    if u64::from(frames) > max_frames {
+        return Err(too_long());
+    }
+    Ok(())
+}
+
+fn too_long() -> AudioError {
+    AudioError::UnsupportedFormat(format!(
+        "audio duration exceeds maximum of {MAX_DURATION_SECS} seconds"
+    ))
 }
 
 fn read_samples(
@@ -89,13 +112,13 @@ fn downmix(samples: &[f32], channels: u16) -> Vec<f32> {
         .collect()
 }
 
-fn resample_linear(samples: &[f32], sample_rate: u32) -> Vec<f32> {
+fn resample_linear(samples: &[f32], sample_rate: u32) -> Result<Vec<f32>, AudioError> {
     if sample_rate == TARGET_SAMPLE_RATE || samples.is_empty() {
-        return samples.to_vec();
+        return Ok(samples.to_vec());
     }
+    let out_len = output_len(samples.len(), sample_rate)?;
     let source_rate = f64::from(sample_rate);
     let target_rate = f64::from(TARGET_SAMPLE_RATE);
-    let out_len = (samples.len() as f64 * target_rate / source_rate).round() as usize;
     let step = source_rate / target_rate;
     let last = samples.len() - 1;
     let mut output = Vec::with_capacity(out_len);
@@ -106,5 +129,18 @@ fn resample_linear(samples: &[f32], sample_rate: u32) -> Vec<f32> {
         let next = samples.get(base + 1).copied().unwrap_or(samples[base]);
         output.push(samples[base] + (next - samples[base]) * frac);
     }
-    output
+    Ok(output)
+}
+
+fn output_len(input_len: usize, sample_rate: u32) -> Result<usize, AudioError> {
+    let rate = sample_rate as usize;
+    let numerator = input_len
+        .checked_mul(TARGET_SAMPLE_RATE as usize)
+        .and_then(|value| value.checked_add(rate / 2))
+        .ok_or_else(too_long)?;
+    let out_len = numerator / rate;
+    if out_len > MAX_OUTPUT_SAMPLES {
+        return Err(too_long());
+    }
+    Ok(out_len)
 }

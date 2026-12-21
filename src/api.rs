@@ -13,7 +13,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Serialize;
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::task;
 
 use crate::audio;
@@ -109,37 +109,36 @@ async fn run_transcription(
             error,
             meta: Meta::default(),
         })?;
+    let TranscribeForm {
+        audio: audio_bytes,
+        language,
+        prompt,
+        response_format: format,
+    } = form;
     let meta = Meta {
-        language: form.language.clone(),
+        language: language.clone(),
         audio_secs: 0.0,
     };
-    let samples = audio::decode_wav(&form.audio).map_err(|error| Failure {
-        error: ApiError::bad_request(format!("invalid WAV file: {error}")),
-        meta: meta.clone(),
-    })?;
+    let permit = acquire_permit(state, &meta).await?;
+    let (samples, permit) = decode_audio(audio_bytes, permit, &meta).await?;
     let meta = Meta {
-        language: form.language.clone(),
+        language: language.clone(),
         audio_secs: samples.len() as f64 / f64::from(audio::TARGET_SAMPLE_RATE),
     };
-    let format = form.response_format;
     if samples.is_empty() {
+        drop(permit);
         return Ok(Success {
             text: String::new(),
             format,
             meta,
         });
     }
-    let text = transcribe(state, form, samples, &meta).await?;
+    let text = transcribe(state, language, prompt, samples, permit, &meta).await?;
     Ok(Success { text, format, meta })
 }
 
-async fn transcribe(
-    state: &ApiState,
-    form: TranscribeForm,
-    samples: Vec<f32>,
-    meta: &Meta,
-) -> Result<String, Failure> {
-    let permit = state
+async fn acquire_permit(state: &ApiState, meta: &Meta) -> Result<OwnedSemaphorePermit, Failure> {
+    state
         .semaphore
         .clone()
         .acquire_owned()
@@ -147,15 +146,49 @@ async fn transcribe(
         .map_err(|_| Failure {
             error: ApiError::internal("transcription queue unavailable"),
             meta: meta.clone(),
-        })?;
+        })
+}
+
+async fn decode_audio(
+    audio: Vec<u8>,
+    permit: OwnedSemaphorePermit,
+    meta: &Meta,
+) -> Result<(Vec<f32>, OwnedSemaphorePermit), Failure> {
+    let joined = task::spawn_blocking(move || {
+        let result = audio::decode_wav(&audio);
+        (result, permit)
+    })
+    .await;
+    let (result, permit) = joined.map_err(|error| {
+        tracing::error!(error = %error, "audio decoding task failed");
+        task_failure("audio decoding failed".to_string(), meta)
+    })?;
+    let samples = result.map_err(|error| Failure {
+        error: ApiError::bad_request(format!("invalid WAV file: {error}")),
+        meta: meta.clone(),
+    })?;
+    Ok((samples, permit))
+}
+
+async fn transcribe(
+    state: &ApiState,
+    language: Option<String>,
+    prompt: Option<String>,
+    samples: Vec<f32>,
+    permit: OwnedSemaphorePermit,
+    meta: &Meta,
+) -> Result<String, Failure> {
     let transcriber = state.transcriber.clone();
     let request = TranscribeRequest {
         audio: samples,
-        language: form.language,
-        prompt: form.prompt,
+        language,
+        prompt,
     };
-    let joined = task::spawn_blocking(move || transcriber.transcribe(request)).await;
-    drop(permit);
+    let joined = task::spawn_blocking(move || {
+        let _permit = permit;
+        transcriber.transcribe(request)
+    })
+    .await;
     match joined {
         Ok(Ok(text)) => Ok(text),
         Ok(Err(error)) => Err(engine_failure(error, meta)),

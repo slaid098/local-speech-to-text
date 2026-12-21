@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use axum::http::StatusCode;
 use tower::ServiceExt;
 
@@ -97,6 +99,34 @@ async fn engine_failure_returns_500() {
     let response = app.oneshot(multipart_request(URI, &parts)).await.unwrap();
     let body = assert_error(response, StatusCode::INTERNAL_SERVER_ERROR).await;
     assert_eq!(body["error"]["type"], "server_error");
+}
+
+#[tokio::test]
+async fn extreme_sample_rate_returns_400_fast() {
+    let stub = Stub::ok("unused");
+    let app = app(&stub);
+    let wav = wav_pcm16_mono(1, &vec![0; 32_000]);
+    let started = Instant::now();
+    let request = multipart_request(URI, &[wav_part(wav)]);
+    let response = app.oneshot(request).await.unwrap();
+    let body = assert_error(response, StatusCode::BAD_REQUEST).await;
+    assert_eq!(body["error"]["type"], "invalid_request_error");
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert!(stub.calls().is_empty());
+}
+
+#[tokio::test]
+async fn too_long_audio_returns_400_fast() {
+    let stub = Stub::ok("unused");
+    let app = app(&stub);
+    let wav = wav_pcm16_mono(8_000, &vec![0; 8_000 * 601]);
+    let started = Instant::now();
+    let request = multipart_request(URI, &[wav_part(wav)]);
+    let response = app.oneshot(request).await.unwrap();
+    let body = assert_error(response, StatusCode::BAD_REQUEST).await;
+    assert_eq!(body["error"]["type"], "invalid_request_error");
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert!(stub.calls().is_empty());
 }
 
 #[tokio::test]
