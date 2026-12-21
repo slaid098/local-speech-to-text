@@ -1,10 +1,14 @@
+use std::time::Duration;
+
 use axum::http::{StatusCode, header};
 use serde_json::json;
+use tinyasr_server::api::DEFAULT_MAX_BODY_BYTES;
+use tokio::time::timeout;
 use tower::ServiceExt;
 
 use crate::support::{
-    Stub, app, body_bytes, body_json, multipart_request, multipart_request_no_auth,
-    openchamber_parts, text, wav_part, wav_pcm16_mono,
+    Stub, app, app_with_limits, body_bytes, body_json, multipart_request,
+    multipart_request_no_auth, openchamber_parts, text, wav_part, wav_pcm16_mono,
 };
 
 const URI: &str = "/v1/audio/transcriptions";
@@ -84,6 +88,27 @@ async fn accepts_120_second_wav_with_default_limit() {
     let calls = stub.calls();
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].audio.len(), 16_000 * 120);
+}
+
+#[tokio::test]
+async fn empty_and_broken_wav_do_not_wait_for_semaphore() {
+    let stub = Stub::ok("unused");
+    let app = app_with_limits(&stub, DEFAULT_MAX_BODY_BYTES, 0);
+    let empty_wav = wav_pcm16_mono(16_000, &[]);
+    let request = multipart_request(URI, &[wav_part(empty_wav)]);
+    let response = timeout(Duration::from_secs(1), app.clone().oneshot(request))
+        .await
+        .expect("empty WAV must not wait for a permit")
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_json(response).await, json!({"text": ""}));
+    let broken = multipart_request(URI, &[wav_part(b"not a wav".to_vec())]);
+    let response = timeout(Duration::from_secs(1), app.oneshot(broken))
+        .await
+        .expect("broken WAV must not wait for a permit")
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(stub.calls().is_empty());
 }
 
 #[tokio::test]

@@ -119,20 +119,19 @@ async fn run_transcription(
         language: language.clone(),
         audio_secs: 0.0,
     };
-    let permit = acquire_permit(state, &meta).await?;
-    let (samples, permit) = decode_audio(audio_bytes, permit, &meta).await?;
+    let samples = decode_audio(audio_bytes, &meta).await?;
     let meta = Meta {
         language: language.clone(),
         audio_secs: samples.len() as f64 / f64::from(audio::TARGET_SAMPLE_RATE),
     };
     if samples.is_empty() {
-        drop(permit);
         return Ok(Success {
             text: String::new(),
             format,
             meta,
         });
     }
+    let permit = acquire_permit(state, &meta).await?;
     let text = transcribe(state, language, prompt, samples, permit, &meta).await?;
     Ok(Success { text, format, meta })
 }
@@ -149,25 +148,16 @@ async fn acquire_permit(state: &ApiState, meta: &Meta) -> Result<OwnedSemaphoreP
         })
 }
 
-async fn decode_audio(
-    audio: Vec<u8>,
-    permit: OwnedSemaphorePermit,
-    meta: &Meta,
-) -> Result<(Vec<f32>, OwnedSemaphorePermit), Failure> {
-    let joined = task::spawn_blocking(move || {
-        let result = audio::decode_wav(&audio);
-        (result, permit)
-    })
-    .await;
-    let (result, permit) = joined.map_err(|error| {
+async fn decode_audio(audio: Vec<u8>, meta: &Meta) -> Result<Vec<f32>, Failure> {
+    let joined = task::spawn_blocking(move || audio::decode_wav(&audio)).await;
+    let result = joined.map_err(|error| {
         tracing::error!(error = %error, "audio decoding task failed");
         task_failure("audio decoding failed".to_string(), meta)
     })?;
-    let samples = result.map_err(|error| Failure {
+    result.map_err(|error| Failure {
         error: ApiError::bad_request(format!("invalid WAV file: {error}")),
         meta: meta.clone(),
-    })?;
-    Ok((samples, permit))
+    })
 }
 
 async fn transcribe(
