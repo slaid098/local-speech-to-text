@@ -1,4 +1,5 @@
 mod audio;
+mod config;
 mod engine;
 mod models;
 mod words;

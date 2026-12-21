@@ -1,6 +1,9 @@
 //! Local OpenAI-compatible HTTP server for TinyASR speech recognition.
 
+pub mod api;
 pub mod audio;
+pub mod cli;
+pub mod config;
 pub mod engine;
 pub mod models;
 
