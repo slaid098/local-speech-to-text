@@ -6,7 +6,6 @@ target/
 *.tzf
 *.onnx
 README.md
-README.ru.md
 assets/
 tests/
 scripts/
