@@ -30,6 +30,8 @@ pub enum EngineError {
         requested: String,
         available: Vec<String>,
     },
+    #[error("model pack contains no supported languages")]
+    NoLanguages,
     #[error("speech recognition failed: {0}")]
     Recognition(String),
 }
@@ -46,15 +48,14 @@ impl TinyAsrEngine {
     pub fn load(
         paths: &ModelPaths,
         pack: &str,
-        default_language: &str,
+        default_language: Option<&str>,
         threads: usize,
     ) -> Result<Self, EngineError> {
         let mut models = Models::load_file(&paths.asr, &paths.vad)
             .map_err(|error| EngineError::ModelLoad(error.to_string()))?;
         models.set_threads(threads.max(1));
         let available = lowercase_languages(&models);
-        let default_language =
-            normalize_language(Some(default_language), default_language, &available)?;
+        let default_language = select_language(default_language, &available)?;
         Ok(Self {
             models,
             pack: pack.to_string(),
@@ -102,6 +103,31 @@ fn lowercase_languages(models: &Models) -> Vec<String> {
         .into_iter()
         .map(|language| language.to_ascii_lowercase())
         .collect()
+}
+
+/// Selects the default language for startup.
+///
+/// An explicitly requested language is validated against the available pack
+/// languages. Without one, `ru` is preferred when present, otherwise the first
+/// available language is used. An empty pack language list is an error.
+pub fn select_language(
+    requested: Option<&str>,
+    available: &[String],
+) -> Result<String, EngineError> {
+    if let Some(requested) = requested.map(str::trim).filter(|value| !value.is_empty()) {
+        return normalize_language(Some(requested), requested, available);
+    }
+    if available.is_empty() {
+        return Err(EngineError::NoLanguages);
+    }
+    let normalized: Vec<String> = available
+        .iter()
+        .map(|language| language.trim().to_ascii_lowercase())
+        .collect();
+    if let Some(ru) = normalized.iter().find(|language| language.as_str() == "ru") {
+        return Ok(ru.clone());
+    }
+    Ok(normalized[0].clone())
 }
 
 /// Normalizes a BCP 47-like language tag against the available pack languages.

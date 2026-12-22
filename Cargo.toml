@@ -1,5 +1,5 @@
 [package]
-name = "tinyasr-server"
+name = "local-speech-to-text"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
@@ -8,7 +8,7 @@ repository = "https://github.com/slaid098/local-speech-to-text.git"
 publish = false
 
 [lib]
-name = "tinyasr_server"
+name = "local_speech_to_text"
 path = "src/lib.rs"
 
 [dependencies]

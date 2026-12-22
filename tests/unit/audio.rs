@@ -1,4 +1,4 @@
-use tinyasr_server::audio::{AudioError, TARGET_SAMPLE_RATE, decode_wav};
+use local_speech_to_text::audio::{AudioError, TARGET_SAMPLE_RATE, decode_wav};
 
 fn wav_bytes(
     format_tag: u16,

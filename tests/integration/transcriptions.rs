@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use axum::http::{StatusCode, header};
+use local_speech_to_text::api::DEFAULT_MAX_BODY_BYTES;
 use serde_json::json;
-use tinyasr_server::api::DEFAULT_MAX_BODY_BYTES;
 use tokio::time::timeout;
 use tower::ServiceExt;
 

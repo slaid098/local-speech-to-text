@@ -1,5 +1,5 @@
+use local_speech_to_text::engine::join_words;
 use tinyasr::Word;
-use tinyasr_server::engine::join_words;
 
 fn word(text: &str, join: bool) -> Word {
     Word {

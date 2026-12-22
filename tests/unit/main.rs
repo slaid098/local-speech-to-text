@@ -6,5 +6,5 @@ mod words;
 
 #[test]
 fn version_matches_cargo_manifest() {
-    assert_eq!(tinyasr_server::version(), env!("CARGO_PKG_VERSION"));
+    assert_eq!(local_speech_to_text::version(), env!("CARGO_PKG_VERSION"));
 }
