@@ -1,4 +1,4 @@
-# tinyasr-server — профиль проекта
+# local-speech-to-text — профиль проекта
 
 - Стек: Rust 1.100.1, edition 2024, lib-крейт `tinyasr_server` + бинарь `tinyasr-server`.
 - Layout: `src/` (`config`, `cli`, `api`, `audio`, `engine`, `models`, `main`), `tests/unit`, `tests/integration`, `tests/live`, `examples/`.

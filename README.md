@@ -1,4 +1,4 @@
-# tinyasr-server
+# local-speech-to-text
 
 ## About
 
