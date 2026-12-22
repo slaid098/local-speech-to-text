@@ -3,8 +3,10 @@ use std::io::Write;
 
 use flate2::Compression;
 use flate2::write::GzEncoder;
+use local_speech_to_text::models::{
+    ModelsError, ensure_models_with, gunzip_bytes, install_with, model_paths, url_for,
+};
 use tempfile::tempdir;
-use tinyasr_server::models::{ModelsError, gunzip_bytes, install_with, model_paths, url_for};
 
 fn gzip(data: &[u8]) -> Vec<u8> {
     let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
@@ -100,4 +102,52 @@ fn install_with_invalid_gzip_returns_error() {
     assert!(!dir.path().join("en-ru-uk.tzf.part").exists());
     assert!(!dir.path().join("en-ru-uk.tzf").exists());
     assert!(!dir.path().join("silero_vad.onnx").exists());
+}
+
+#[test]
+fn ensure_models_skips_installer_when_both_files_exist() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let paths = model_paths(dir.path(), "en-ru-uk");
+    std::fs::write(&paths.asr, b"asr").expect("write asr");
+    std::fs::write(&paths.vad, b"vad").expect("write vad");
+    let mut called = false;
+    let installed = ensure_models_with(&paths, dir.path(), "en-ru-uk", |_, _| {
+        called = true;
+        Ok(paths.clone())
+    })
+    .expect("ensure");
+    assert!(!installed);
+    assert!(!called);
+}
+
+#[test]
+fn ensure_models_calls_installer_when_one_file_is_missing() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let paths = model_paths(dir.path(), "fr-de");
+    std::fs::write(&paths.asr, b"asr").expect("write asr");
+    let mut calls = 0;
+    let installed = ensure_models_with(&paths, dir.path(), "fr-de", |models_dir, pack| {
+        calls += 1;
+        assert_eq!(models_dir, dir.path());
+        assert_eq!(pack, "fr-de");
+        install_with(models_dir, pack, |file| {
+            assert_eq!(file, "silero_vad.onnx.gz");
+            Ok(gzip(b"vad"))
+        })
+    })
+    .expect("ensure");
+    assert!(installed);
+    assert_eq!(calls, 1);
+    assert!(paths.vad.exists());
+}
+
+#[test]
+fn ensure_models_propagates_installer_error() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let paths = model_paths(dir.path(), "en-ru-uk");
+    let error = ensure_models_with(&paths, dir.path(), "en-ru-uk", |_, _| {
+        Err(ModelsError::Download("offline".to_string()))
+    })
+    .expect_err("install failure");
+    assert!(matches!(error, ModelsError::Download(_)));
 }

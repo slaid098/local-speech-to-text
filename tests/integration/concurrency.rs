@@ -7,7 +7,7 @@ use axum::http::{Request, StatusCode};
 use tower::ServiceExt;
 
 use crate::support::{Stub, app_with_limits, multipart_request, wav_part, wav_pcm16_mono};
-use tinyasr_server::api::DEFAULT_MAX_BODY_BYTES;
+use local_speech_to_text::api::DEFAULT_MAX_BODY_BYTES;
 
 const URI: &str = "/v1/audio/transcriptions";
 

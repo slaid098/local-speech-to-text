@@ -1,5 +1,7 @@
-use tinyasr_server::engine::{EngineError, TinyAsrEngine, normalize_language, prompt_phrases};
-use tinyasr_server::models::model_paths;
+use local_speech_to_text::engine::{
+    EngineError, TinyAsrEngine, normalize_language, prompt_phrases, select_language,
+};
+use local_speech_to_text::models::model_paths;
 
 fn langs(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| value.to_string()).collect()
@@ -91,8 +93,42 @@ fn prompt_phrases_caps_at_64() {
 fn engine_load_with_missing_files_returns_model_load_error() {
     let dir = tempfile::tempdir().expect("tempdir");
     let paths = model_paths(dir.path(), "en-ru-uk");
-    let error = TinyAsrEngine::load(&paths, "en-ru-uk", "ru", 0)
+    let error = TinyAsrEngine::load(&paths, "en-ru-uk", Some("ru"), 0)
         .err()
         .expect("missing files must fail");
     assert!(matches!(error, EngineError::ModelLoad(_)));
+}
+
+#[test]
+fn select_language_prefers_explicit_valid_language() {
+    let available = vec!["en".to_string(), "ru".to_string()];
+    assert_eq!(
+        select_language(Some(" EN "), &available).expect("valid"),
+        "en"
+    );
+}
+
+#[test]
+fn select_language_rejects_explicit_unsupported_language() {
+    let available = vec!["en".to_string(), "ru".to_string()];
+    let error = select_language(Some("de"), &available).expect_err("unsupported");
+    assert!(matches!(error, EngineError::UnsupportedLanguage { .. }));
+}
+
+#[test]
+fn select_language_uses_ru_when_present_but_not_first() {
+    let available = vec!["fr".to_string(), "ru".to_string(), "de".to_string()];
+    assert_eq!(select_language(None, &available).expect("default"), "ru");
+}
+
+#[test]
+fn select_language_uses_first_available_without_ru() {
+    let available = vec!["fr".to_string(), "de".to_string()];
+    assert_eq!(select_language(None, &available).expect("default"), "fr");
+}
+
+#[test]
+fn select_language_fails_on_empty_available_list() {
+    let error = select_language(None, &[]).expect_err("empty list");
+    assert!(matches!(error, EngineError::NoLanguages));
 }

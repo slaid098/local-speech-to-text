@@ -494,6 +494,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
+name = "local-speech-to-text"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "clap",
+ "flate2",
+ "hound",
+ "http-body-util",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tinyasr",
+ "tokio",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "ureq",
+]
+
+[[package]]
 name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -937,27 +958,6 @@ dependencies = [
 name = "tinyasr"
 version = "0.1.0"
 source = "git+https://github.com/dkaraush/tinyasr?rev=27a9038d667b49350b529dfcadb45c210f98be75#27a9038d667b49350b529dfcadb45c210f98be75"
-
-[[package]]
-name = "tinyasr-server"
-version = "0.1.0"
-dependencies = [
- "axum",
- "clap",
- "flate2",
- "hound",
- "http-body-util",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror",
- "tinyasr",
- "tokio",
- "tower",
- "tracing",
- "tracing-subscriber",
- "ureq",
-]
 
 [[package]]
 name = "tokio"

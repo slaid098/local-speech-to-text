@@ -78,6 +78,29 @@ pub fn install_with(
     Ok(paths)
 }
 
+/// Ensures both model files exist, calling the injected installer when any is missing.
+///
+/// Returns `true` when the installer was invoked and `false` when all files were
+/// already present. Progress is logged at `info` level.
+pub fn ensure_models_with(
+    paths: &ModelPaths,
+    dir: &Path,
+    pack: &str,
+    installer: impl FnOnce(&Path, &str) -> Result<ModelPaths, ModelsError>,
+) -> Result<bool, ModelsError> {
+    if paths.asr.exists() && paths.vad.exists() {
+        return Ok(false);
+    }
+    tracing::info!(
+        pack,
+        models_dir = %dir.display(),
+        "model files missing; starting download"
+    );
+    installer(dir, pack)?;
+    tracing::info!(pack, models_dir = %dir.display(), "model files ready");
+    Ok(true)
+}
+
 /// Downloads and installs missing model files from Hugging Face.
 pub fn install(dir: &Path, pack: &str) -> Result<ModelPaths, ModelsError> {
     let config = ureq::Agent::config_builder()

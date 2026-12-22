@@ -7,9 +7,9 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use axum::response::Response;
 use http_body_util::BodyExt;
+use local_speech_to_text::api::{ApiState, DEFAULT_MAX_BODY_BYTES, router};
+use local_speech_to_text::engine::{EngineError, TranscribeRequest, Transcriber};
 use serde_json::{Value, json};
-use tinyasr_server::api::{ApiState, DEFAULT_MAX_BODY_BYTES, router};
-use tinyasr_server::engine::{EngineError, TranscribeRequest, Transcriber};
 use tokio::sync::Semaphore;
 
 const BOUNDARY: &str = "----tinyasr-test-boundary";
