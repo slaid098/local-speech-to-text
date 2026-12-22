@@ -1,0 +1,20 @@
+name: local-speech-to-text
+
+services:
+  server:
+    image: ghcr.io/slaid098/local-speech-to-text:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:8001:8001"
+    volumes:
+      - models:/models
+    command:
+      - --host
+      - 0.0.0.0
+      - --models-dir
+      - /models
+      - --pack
+      - "${PACK:-en-ru-uk}"
+
+volumes:
+  models:
