@@ -120,12 +120,71 @@ fn rejects_empty_strings_and_port_zero() {
     };
     let result = resolve(empty_language, empty_env, PathBuf::from("/models"));
     assert_invalid(result, "language");
+    let empty_models_dir = ConfigOverrides {
+        models_dir: Some(PathBuf::new()),
+        ..ConfigOverrides::default()
+    };
+    let result = resolve(empty_models_dir, empty_env, PathBuf::from("/models"));
+    assert_invalid(result, "models_dir");
     let port_zero = ConfigOverrides {
         port: Some(0),
         ..ConfigOverrides::default()
     };
     let result = resolve(port_zero, empty_env, PathBuf::from("/models"));
     assert_invalid(result, "port");
+}
+
+#[test]
+fn accepts_threads_up_to_64_and_rejects_65() {
+    for threads in [17, 64] {
+        let overrides = ConfigOverrides {
+            threads: Some(threads),
+            ..ConfigOverrides::default()
+        };
+        let config =
+            resolve(overrides, empty_env, PathBuf::from("/models")).expect("valid threads");
+        assert_eq!(config.threads, threads);
+    }
+    let overrides = ConfigOverrides {
+        threads: Some(65),
+        ..ConfigOverrides::default()
+    };
+    assert_invalid(
+        resolve(overrides, empty_env, PathBuf::from("/models")),
+        "threads",
+    );
+}
+
+#[test]
+fn cli_with_empty_env_values_uses_defaults() {
+    use clap::Parser;
+    use local_speech_to_text::cli::Cli;
+
+    let cli = Cli::try_parse_from(["local-speech-to-text"]).expect("parse cli");
+    let env = env_from(&[
+        ("LOCAL_SPEECH_TO_TEXT_HOST", ""),
+        ("LOCAL_SPEECH_TO_TEXT_PORT", ""),
+        ("LOCAL_SPEECH_TO_TEXT_MODELS_DIR", "  "),
+        ("LOCAL_SPEECH_TO_TEXT_PACK", ""),
+        ("LOCAL_SPEECH_TO_TEXT_LANGUAGE", ""),
+        ("LOCAL_SPEECH_TO_TEXT_THREADS", ""),
+        ("LOCAL_SPEECH_TO_TEXT_MAX_CONCURRENT", ""),
+    ]);
+    let overrides = ConfigOverrides::from(cli.args);
+    let config = resolve(overrides, env, PathBuf::from("/models")).expect("empty env ignored");
+    assert_eq!(config.host, "127.0.0.1");
+    assert_eq!(config.port, 8001);
+    assert_eq!(config.models_dir, PathBuf::from("/models"));
+    assert_eq!(config.pack, "en-ru-uk");
+    assert_eq!(config.language, None);
+    assert_eq!(config.max_concurrent, 2);
+}
+
+#[test]
+fn empty_models_dir_env_is_ignored() {
+    let env = env_from(&[("LOCAL_SPEECH_TO_TEXT_MODELS_DIR", "   ")]);
+    let config = resolve(ConfigOverrides::default(), env, PathBuf::from("/models")).expect("env");
+    assert_eq!(config.models_dir, PathBuf::from("/models"));
 }
 
 #[test]

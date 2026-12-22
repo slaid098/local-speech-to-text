@@ -22,25 +22,25 @@ pub struct Cli {
 #[derive(Debug, Clone, Default, Args)]
 pub struct CommonArgs {
     /// Address to listen on.
-    #[arg(long, env = "LOCAL_SPEECH_TO_TEXT_HOST")]
+    #[arg(long)]
     pub host: Option<String>,
     /// TCP port to listen on.
-    #[arg(long, env = "LOCAL_SPEECH_TO_TEXT_PORT")]
+    #[arg(long)]
     pub port: Option<u16>,
     /// Directory containing cached model files.
-    #[arg(long, env = "LOCAL_SPEECH_TO_TEXT_MODELS_DIR")]
+    #[arg(long)]
     pub models_dir: Option<PathBuf>,
     /// Language pack to load.
-    #[arg(long, env = "LOCAL_SPEECH_TO_TEXT_PACK")]
+    #[arg(long)]
     pub pack: Option<String>,
     /// Default transcription language.
-    #[arg(long, env = "LOCAL_SPEECH_TO_TEXT_LANGUAGE")]
+    #[arg(long)]
     pub language: Option<String>,
     /// Number of engine worker threads.
-    #[arg(long, env = "LOCAL_SPEECH_TO_TEXT_THREADS")]
+    #[arg(long)]
     pub threads: Option<usize>,
     /// Maximum number of concurrent transcriptions.
-    #[arg(long, env = "LOCAL_SPEECH_TO_TEXT_MAX_CONCURRENT")]
+    #[arg(long)]
     pub max_concurrent: Option<usize>,
 }
 

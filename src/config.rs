@@ -7,7 +7,8 @@ const DEFAULT_HOST: &str = "127.0.0.1";
 const DEFAULT_PORT: u16 = 8001;
 const DEFAULT_PACK: &str = "en-ru-uk";
 const DEFAULT_MAX_CONCURRENT: usize = 2;
-const MAX_THREADS: usize = 16;
+const DEFAULT_MAX_THREADS: usize = 16;
+const MAX_THREADS: usize = 64;
 const MAX_CONCURRENT_LIMIT: usize = 16;
 
 /// Resolved runtime configuration.
@@ -132,7 +133,10 @@ fn validate_threads(threads: usize) -> Result<usize, ConfigError> {
     if (1..=MAX_THREADS).contains(&threads) {
         Ok(threads)
     } else {
-        Err(invalid("threads", "threads must be in 1..=16"))
+        Err(invalid(
+            "threads",
+            format!("threads must be in 1..={MAX_THREADS}"),
+        ))
     }
 }
 
@@ -151,7 +155,7 @@ fn default_threads() -> usize {
     std::thread::available_parallelism()
         .map(|value| value.get())
         .unwrap_or(1)
-        .clamp(1, MAX_THREADS)
+        .clamp(1, DEFAULT_MAX_THREADS)
 }
 
 /// Resolves configuration from overrides, environment and defaults.
@@ -167,6 +171,9 @@ pub fn resolve(
         .models_dir
         .or_else(|| env_value(&env, "MODELS_DIR").map(PathBuf::from))
         .unwrap_or(default_models_dir);
+    if models_dir.as_os_str().is_empty() {
+        return Err(invalid("models_dir", "must not be empty"));
+    }
     let pack = text_value(overrides.pack, &env, "PACK", "pack")?
         .unwrap_or_else(|| DEFAULT_PACK.to_string());
     validate_pack(&pack)?;
